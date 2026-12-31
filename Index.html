@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit</title>
+<style>
+body{font-family:sans-serif;margin:0;background:#f4f6fb;color:#1c2233}
+header{background:#2b3a67;color:#fff;padding:16px;font-size:22px;font-weight:bold}
+.box{padding:14px;max-width:480px;margin:auto}
+input,select,button{width:100%;padding:12px;margin:6px 0;font-size:16px;box-sizing:border-box}
+button{background:#2b3a67;color:#fff;border:0;border-radius:8px}
+.card{background:#fff;border-radius:10px;padding:10px;margin:10px 0;box-shadow:0 1px 4px #0002}
+.card img{width:100%;max-height:220px;object-fit:cover;border-radius:8px}
+.wa{display:block;text-align:center;background:#25d366;color:#fff;padding:10px;border-radius:8px;text-decoration:none;margin-top:6px}
+#msg{color:#b00020;min-height:20px;margin:4px 0}
+</style>
+</head>
+<body>
+<header>Orbit</header>
+<div class="box">
+  <h3>सामान जोड़ें</h3>
+  <input id="name" placeholder="सामान का नाम" maxlength="80">
+  <select id="cat"></select>
+  <input id="price" type="number" min="1" placeholder="दाम (रुपये)">
+  <input id="phone" type="tel" placeholder="व्हाट्सऐप नंबर (10 अंक)">
+  <input id="photo" type="file" accept="image/*">
+  <p id="msg"></p>
+  <button id="add">जोड़ें</button>
+
+  <h3>कैटेगरी से खोजें</h3>
+  <select id="filter"><option value="">सभी</option></select>
+  <div id="list">लोड हो रहा है...</div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+const app = initializeApp({
+  apiKey: "AIzaSyCP5l9K1mhIyun-c83QkEVULT3gtI0Vhr8",
+  authDomain: "orbit-ce5d4.firebaseapp.com",
+  projectId: "orbit-ce5d4",
+  storageBucket: "orbit-ce5d4.firebasestorage.app",
+  messagingSenderId: "760090903510",
+  appId: "1:760090903510:web:7e77550bd332226f669a77"
+});
+const itemsRef = collection(getFirestore(app), "items");
+const $ = id => document.getElementById(id);
+
+["बाइक पार्ट्स","कार पार्ट्स","इंजन ऑयल","ट्यूब","अन्य"].forEach(c => {
+  $("cat").add(new Option(c, c));
+  $("filter").add(new Option(c, c));
+});
+
+let items = [];
+
+function show(){
+  const f = $("filter").value;
+  const list = $("list");
+  list.textContent = "";
+  const shown = items.filter(i => !f || i.cat === f);
+  if(!shown.length){ list.textContent = "अभी कोई सामान नहीं है"; return; }
+  shown.forEach(i => {
+    const card = document.createElement("div");
+    card.className = "card";
+    if(typeof i.img === "string" && i.img.startsWith("data:image/")){
+      const img = document.createElement("img");
+      img.src = i.img;
+      card.append(img);
+    }
+    const title = document.createElement("b");
+    title.textContent = i.name;
+    const info = document.createElement("div");
+    info.textContent = i.cat + " • ₹" + i.price;
+    const wa = document.createElement("a");
+    wa.className = "wa";
+    wa.href = "https://wa.me/" + String(i.phone).replace(/\D/g, "");
+    wa.textContent = "व्हाट्सऐप पर बात करें";
+    card.append(title, info, wa);
+    list.append(card);
+  });
+}
+
+onSnapshot(query(itemsRef, orderBy("createdAt", "desc")),
+  snap => { items = snap.docs.map(d => d.data()); show(); },
+  err => { $("list").textContent = "डेटाबेस से जुड़ नहीं पाया: " + err.code; });
+
+$("filter").onchange = show;
+
+async function shrink(file){
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, 600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = bmp.width * s;
+  c.height = bmp.height * s;
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.7);
+}
+
+$("add").onclick = async () => {
+  const name = $("name").value.trim();
+  const price = Number($("price").value);
+  let phone = $("phone").value.replace(/\D/g, "");
+  if(phone.length === 10) phone = "91" + phone;
+  if(!name || !(price > 0) || phone.length !== 12){
+    $("msg").textContent = "नाम, सही दाम और 10 अंकों का नंबर भरें";
+    return;
+  }
+  $("add").disabled = true;
+  $("msg").textContent = "जुड़ रहा है...";
+  try{
+    const file = $("photo").files[0];
+    const img = file ? await shrink(file) : "";
+    await addDoc(itemsRef, {name, price, phone, cat: $("cat").value, img, createdAt: serverTimestamp()});
+    ["name","price","photo"].forEach(id => $(id).value = "");
+    $("msg").textContent = "जुड़ गया";
+  }catch(e){
+    $("msg").textContent = "नहीं जुड़ा: " + (e.code || e.message);
+  }
+  $("add").disabled = false;
+};
+</script>
+</body>
+</html>
